@@ -4,8 +4,7 @@ import { AlertCircle, Bot, Check, Copy, Download, ExternalLink, Link2, RefreshCw
 import { useTranslation } from 'react-i18next';
 import { createInvite, createVault, deleteVault, disconnect, generateMcpConnection, joinVault, listDevices, recover, recoveryPackage, revokeDevice, rotateKey, syncNow, useSyncStatus } from '../sync/engine';
 import type { Device } from '../sync/engine';
-import { allOperations, latestBackup, resolveConflict } from '../sync/storage';
-import { entityKey, headsFor } from '../../shared/sync';
+import { finishReviewedSession, latestBackup, resolveConflict } from '../sync/storage';
 import type { Conflict, EntityValue } from '../../shared/sync';
 import { useStore } from '../store/useStore';
 import { formatDuration } from '../utils/time';
@@ -67,6 +66,7 @@ export default function SyncPanel() {
     const [recoveryFile, setRecoveryFile] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [mcp, setMcp] = useState<{ url: string; copied: boolean } | null>(null);
+    const activities = useStore(s => s.recordTypes);
     const localCount = useStore(s => s.records.length);
     const run = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
     useEffect(() => {
@@ -272,7 +272,20 @@ export default function SyncPanel() {
                 </div>
                 {status.conflicts.length > 10 && <p className="text-xs text-amber-600 dark:text-amber-400 italic">{t('sync.conflictsMore', { count: status.conflicts.length - 10 })}</p>}
             </div>}
-            {status.activeSessions.length > 1 && <div><h3 className="font-semibold text-sm">{t('sync.multipleSessionsTitle')}</h3><p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{t('sync.multipleSessionsDesc')}</p>{status.activeSessions.map(session => <div key={session.id} className="flex items-center justify-between gap-2 py-2"><span className="text-sm">{new Date(session.startTime).toLocaleString(locale)}</span><button className={button} onClick={() => { void run(async () => { const endTime = new Date().toISOString(); const heads = headsFor((await allOperations()).filter(o => entityKey(o) === `session:${session.id}`)); await resolveConflict(`session:${session.id}`, { ...session, endTime, duration: Math.round((Date.parse(endTime) - Date.parse(session.startTime)) / 1000) }, heads.map(h => h.id)); }); }}>{t('common.stop')}</button></div>)}</div>}
+            {status.activeSessions.length > 1 && <div>
+                <h3 className="font-semibold text-sm">{t('sync.multipleSessionsTitle')}</h3>
+                <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{t('sync.multipleSessionsDesc')}</p>
+                {status.activeSessions.map(session => <div key={session.id} className="flex items-center justify-between gap-2 py-2">
+                    <div className="min-w-0 text-sm">
+                        <div className="truncate">{activities.find(a => a.id === session.recordTypeId)?.name ?? session.recordTypeId}</div>
+                        <div className="text-xs">{new Date(session.startTime).toLocaleString(locale)} · {session.id.slice(0, 8)}</div>
+                    </div>
+                    <button className={button} disabled={status.busy} onClick={() => void run(async () => {
+                        await finishReviewedSession(session);
+                        await syncNow();
+                    })}>{t('common.stop')}</button>
+                </div>)}
+            </div>}
         </div>
     </section>;
 }

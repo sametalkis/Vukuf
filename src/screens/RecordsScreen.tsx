@@ -1,3 +1,4 @@
+import { trackedSeconds } from '../utils/trackedTime';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Clock, CheckSquare, Square, X, Trash2, Link2, Palette, Share2 } from 'lucide-react';
@@ -162,13 +163,6 @@ function groupByDay(
     groups.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return groups;
-}
-
-function dayTotal(records: (Record & { isRunning?: boolean })[]): string {
-    const total = records
-        .filter(r => r.recordTypeId !== 'untracked')
-        .reduce((sum, r) => sum + r.duration, 0);
-    return formatDuration(total);
 }
 
 // ─── Record Row ────────────────────────────────────────────────────────────────
@@ -638,10 +632,11 @@ export default function RecordsScreen() {
     }, [visibleRecords, showUntracked, viewMode, selectedDate, tick, t, locale]);
 
     const totalDuration = useMemo(() => {
+        if (viewMode === 'day') return trackedSeconds(filteredRecords);
         return filteredRecords
             .filter((r) => r.recordTypeId !== 'untracked')
             .reduce((sum, r) => sum + r.duration, 0);
-    }, [filteredRecords]);
+    }, [filteredRecords, viewMode]);
 
     const periodTitle = useMemo(() => {
         if (viewMode === 'day') {
@@ -747,7 +742,7 @@ export default function RecordsScreen() {
                             <div className="flex items-center justify-between mb-2">
                                 <span className="text-sm font-bold text-gray-700 dark:text-gray-300">{group.label}</span>
                                 <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 bg-gray-200 dark:bg-gray-800 px-2 py-0.5 rounded-full">
-                                    {dayTotal(group.records)}
+                                    {formatDuration(viewMode === 'day' ? totalDuration : trackedSeconds(group.records))}
                                 </span>
                             </div>
 

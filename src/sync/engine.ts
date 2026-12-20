@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useStore } from '../store/useStore';
-import { allOperations, pendingOperations, acknowledge, backupLocal, getMeta, setMeta, refreshLocal, withoutPersistence, storageEvents, ingest, database, completed, request, hydrationError } from './storage';
+import { allOperations, pendingOperations, uploadSnapshot, acknowledge, backupLocal, getMeta, setMeta, refreshLocal, withoutPersistence, storageEvents, ingest, database, completed, request, hydrationError } from './storage';
 import { aes, decode, derive, digest, encode, exportSecret, open, pairKeys, randomSecret, randomUUID, seal, storeKey } from './crypto';
 import type { KeyBundle } from './crypto';
 import { MAX_SNAPSHOT_BYTES, project, validateOperation } from '../../shared/sync';
@@ -43,6 +43,8 @@ const errors: Record<string, string> = {
     forbidden: 'Bu işlem için kasa yöneticisi yetkisi gerekiyor.',
     recovery_denied: 'Kurtarma bilgisi geçersiz veya eski anahtar sürümüne ait.',
     initial_sync_required: 'Önce ilk eşitlemenin tamamlanmasını bekleyin.',
+    revision_conflict: 'Başka bir cihaz değişiklik yaptı. Yerel kayıtlar korundu. Eşitleme yeniden denenecek.',
+    parallel_sessions: 'Birden fazla oturum açık. Yerel değişiklikler bekliyor. Devam etmeden önce oturumları kontrol edin.',
     rotation_conflict: 'Anahtar yenilenirken başka cihazdan veri geldi. Veriler korunuyor; yeniden eşitleyip anahtar yenilemeyi tekrar deneyin.',
 };
 export async function api<T>(path: string, method = 'GET', data?: unknown, auth = credential): Promise<T> {
@@ -161,14 +163,17 @@ async function prepareJob(ops: Operation[], auth: Credentials, rotate = false): 
 async function sendJob(job: UploadJob) {
     const auth = job.next ?? credential!;
     const root = vaultPath(`/uploads/${job.id}`);
-    const begun = await api<{ complete: boolean }>(root, 'POST', { count: job.boxes.length, keyVersion: auth.keyVersion, rotate: job.rotate, ...(job.rotate ? { recoveryHash: await digest(auth.recoveryToken!), expectedSeq: job.expectedSeq } : {}) });
+    const begun = await api<{ complete: boolean }>(root, 'POST', { count: job.boxes.length, keyVersion: auth.keyVersion, rotate: job.rotate, expectedSeq: job.expectedSeq, ...(job.rotate ? { recoveryHash: await digest(auth.recoveryToken!) } : {}) });
     if (!begun.complete) {
         for (let i = 0; i < job.boxes.length; i++) {
             update({ message: `Yükleniyor: ${i + 1}/${job.boxes.length} parça`, messageKey: 'sync.statusUploading', messageParams: { current: i + 1, total: job.boxes.length } });
             await api(`${root}/${i}`, 'PUT', job.boxes[i]);
         }
         try { await api(`${root}/commit`, 'POST', {}); } catch (error) {
-            if ((error as { code?: string }).code === 'rotation_conflict') { await api(root, 'DELETE'); await setMeta('uploadJob', undefined); }
+            if ((error as { code?: string }).code === 'rotation_conflict' || (error as { code?: string }).code === 'revision_conflict') {
+                await api(root, 'DELETE');
+                await setMeta('uploadJob', undefined);
+            }
             throw error;
         }
     }
@@ -194,6 +199,18 @@ async function pull() {
     }
 }
 async function cycle() {
+    for (let attempt = 0; ; attempt++) {
+        try { return await syncOnce(); }
+        catch (error) {
+            if ((error as { code?: string }).code !== 'revision_conflict') throw error;
+            // A rejected begin has no staged parts. A rejected commit already
+            // cleaned up its staging area. Never acknowledge the rejected batch.
+            await setMeta('uploadJob', undefined);
+            if (attempt > 0) throw error;
+        }
+    }
+}
+async function syncOnce() {
     credential = await getMeta<Credentials>('credentials'); if (!credential) return;
     const job = await getMeta<UploadJob>('uploadJob');
     if (job) await sendJob(job);
@@ -201,9 +218,14 @@ async function cycle() {
     if (meta.keyVersion !== credential.keyVersion) throw new Error(errors.key_changed);
     await setMeta('serverOffset', { offset: meta.serverTime - Date.now(), measuredAt: Date.now() });
     if (meta.initialized) await pull();
-    const pending = await pendingOperations();
+    const { pending, expectedSeq, needsReview } = await uploadSnapshot();
+    if (needsReview) {
+        await reloadProjection();
+        throw Object.assign(new Error(errors.parallel_sessions), { code: 'parallel_sessions' });
+    }
     if (pending.length || !meta.initialized) {
         const next = await prepareJob(pending, credential);
+        next.expectedSeq = expectedSeq;
         await setMeta('uploadJob', next); await sendJob(next);
     }
     await pull();

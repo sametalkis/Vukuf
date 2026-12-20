@@ -329,6 +329,8 @@ export default {
   'sync.errors.forbidden': 'Vault administrator permissions required for this operation.',
   'sync.errors.recovery_denied': 'Recovery details are invalid or belong to an older key version.',
   'sync.errors.initial_sync_required': 'Please wait for the initial sync to finish first.',
+  'sync.errors.revision_conflict': 'Another device made changes. Your local records are safe. Sync will retry.',
+  'sync.errors.parallel_sessions': 'Multiple sessions are active. Local changes are pending. Review the sessions before continuing.',
   'sync.errors.rotation_conflict': 'Data arrived from another device while renewing the key. Data is preserved; resync and retry renewing.',
   'sync.httpsRequired': 'Secure Connection (HTTPS) Required',
   'sync.httpsDesc': 'Browsers only enable end-to-end encryption (Web Cryptography) standards over HTTPS. Please open this page with https://.',

@@ -1,3 +1,4 @@
+import { trackedSeconds } from '../utils/trackedTime';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { useTranslation } from 'react-i18next';
@@ -188,7 +189,10 @@ export default function StatisticsScreen() {
             .sort((a, b) => b.duration - a.duration);
     }, [filteredRecords, recordTypes, t]);
 
-    const totalDuration = stats.reduce((s, a) => s + a.duration, 0);
+    // Activity percentages remain shares of the sum of activity durations.
+    const totalDuration = useMemo(() => viewMode === 'day'
+        ? trackedSeconds(filteredRecords)
+        : stats.reduce((s, a) => s + a.duration, 0), [viewMode, filteredRecords, stats]);
 
     // Dynamic data for active detailed activity
     const activeDetailActivity = useMemo(() => {

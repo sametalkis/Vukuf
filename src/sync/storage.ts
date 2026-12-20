@@ -63,6 +63,24 @@ export async function allOperations(): Promise<Operation[]> {
 export async function pendingOperations(): Promise<Operation[]> {
     await queue; return request((await database()).transaction('outbox').objectStore('outbox').getAll());
 }
+// Capture the local revision and outbox together, even if another tab is editing.
+export async function uploadSnapshot() {
+    await queue;
+    const tx = (await database()).transaction(['meta', 'outbox', 'ops']);
+    const [cursor, pending] = await Promise.all([
+        request<number | undefined>(tx.objectStore('meta').get('cursor')),
+        request<Operation[]>(tx.objectStore('outbox').getAll()),
+    ]);
+    const starts = new Set(pending.filter(op => op.entity === 'session' && !op.parents.length).map(op => op.entityId));
+    // Avoid reading the entire journal on idle polls and activity-only edits.
+    if (!starts.size) return { expectedSeq: cursor ?? 0, pending, needsReview: false };
+    const history = await request<Operation[]>(tx.objectStore('ops').getAll());
+    const active = project(history).activeSessions;
+    return {
+        expectedSeq: cursor ?? 0, pending,
+        needsReview: active.length > 1 && active.some(session => starts.has(session.id)),
+    };
+}
 export async function acknowledge(ids: string[]): Promise<void> {
     const tx = (await database()).transaction('outbox', 'readwrite'); const done = completed(tx);
     ids.forEach(id => tx.objectStore('outbox').delete(id)); await done;
@@ -126,12 +144,20 @@ export function withoutPersistence(fn: () => void): void { suppress = true; try 
 function notify() { channel?.postMessage('changed'); storageEvents.dispatchEvent(new Event('changed')); }
 channel?.addEventListener('message', () => storageEvents.dispatchEvent(new Event('changed')));
 
-async function commit(ops: Operation[], local: boolean, saved?: Saved, cursor?: number, expected?: { key: string; heads: string[] }): Promise<void> {
+async function commit(ops: Operation[], local: boolean, saved?: Saved, cursor?: number, expected?: { key: string; heads: string[]; reviewing?: SessionValue }): Promise<void> {
     ops.forEach(validateOperation);
     const tx = (await database()).transaction(['ops', 'outbox', 'keyval', 'meta'], 'readwrite'); const done = completed(tx);
     const [existing, raw] = await Promise.all([request<Operation[]>(tx.objectStore('ops').getAll()), request<string>(tx.objectStore('keyval').get(STATE_KEY))]);
     const abort = async (message: string): Promise<never> => { tx.abort(); await done.catch(() => undefined); throw new Error(message); };
     if (expected && !equalValue(headsFor(existing.filter(o => entityKey(o) === expected.key)).map(h => h.id).sort(), [...expected.heads].sort())) return abort('Kayıt yeniden değişti. Güncel sürümleri inceleyin.');
+    if (expected?.reviewing) {
+        const active = project(existing).activeSessions;
+        const heads = headsFor(existing.filter(o => entityKey(o) === expected.key));
+        if (active.length < 2 || !active.some(s => equalValue(s, expected.reviewing)) ||
+            heads.some(h => !equalValue(h.value, expected.reviewing))) {
+            return abort('Kayıt yeniden değişti. Güncel sürümleri inceleyin.');
+        }
+    }
     const merged = new Map(existing.map(o => [o.id, o]));
     for (const op of ops) {
         if (merged.has(op.id) && !equalValue(merged.get(op.id), op)) { tx.abort(); await done.catch(() => undefined); throw new Error('İşlem kimliği çakışıyor.'); }
@@ -164,6 +190,16 @@ export async function resolveConflict(key: string, value: EntityValue | null, ex
     const heads = headsFor((await allOperations()).filter(o => entityKey(o) === key));
     if (!heads.length || !equalValue(heads.map(h => h.id).sort(), [...expectedHeads].sort())) throw new Error('Kayıt yeniden değişti. Güncel sürümleri inceleyin.');
     await commit([{ id: randomUUID(), entity: heads[0].entity, entityId: heads[0].entityId, parents: expectedHeads, value, deviceId, createdAt: new Date().toISOString() }], true, undefined, undefined, { key, heads: expectedHeads });
+    notify();
+}
+export async function finishReviewedSession(session: SessionValue, end = new Date()) {
+    await queue;
+    const key = `session:${session.id}`;
+    const heads = headsFor((await allOperations()).filter(o => entityKey(o) === key)).map(o => o.id);
+    const endTime = end.toISOString();
+    const value = { ...session, endTime, duration: Math.round((end.getTime() - Date.parse(session.startTime)) / 1000) };
+    await commit([{ id: randomUUID(), entity: 'session', entityId: session.id, parents: heads, value, deviceId,
+        createdAt: endTime }], true, undefined, undefined, { key, heads, reviewing: session });
     notify();
 }
 export const syncStorage: StateStorage = {

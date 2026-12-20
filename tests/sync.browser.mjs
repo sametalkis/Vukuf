@@ -7,7 +7,7 @@ if (!['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) throw new Er
 const browser = await chromium.launch({ headless: true });
 const contexts = [];
 async function page(seed = false, name = 'PAGE') {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
+    const context = await browser.newContext({ locale: 'tr-TR', viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
     contexts.push(context);
     if (seed) await context.addInitScript(() => {
         if (!localStorage.getItem('simple-time-tracker')) localStorage.setItem('simple-time-tracker', JSON.stringify({ state: {
@@ -21,6 +21,7 @@ async function page(seed = false, name = 'PAGE') {
     p.on('console', msg => { if (msg.text().includes('RELOAD_PROJECTION') || msg.text().includes('AFTER setState')) console.log(`${name} LOG:`, msg.text()); });
     p.on('response', async response => { if (response.url().includes('/api/sync/') && !response.ok()) console.log('API ERROR', response.status(), (await response.json()).error); });
     await p.goto(`${origin}/settings`);
+    await p.getByRole('button', { name: 'Bulut & AI' }).click();
     await p.getByRole('heading', { name: 'Cihazlar ve Eşitleme' }).waitFor();
     await p.evaluate(async () => { await import('/src/sync/storage'); });
     return p;

@@ -329,6 +329,8 @@ export default {
   'sync.errors.forbidden': 'Bu işlem için kasa yöneticisi yetkisi gerekiyor.',
   'sync.errors.recovery_denied': 'Kurtarma bilgisi geçersiz veya eski anahtar sürümüne ait.',
   'sync.errors.initial_sync_required': 'Önce ilk eşitlemenin tamamlanmasını bekleyin.',
+  'sync.errors.revision_conflict': 'Başka bir cihaz değişiklik yaptı. Yerel kayıtlar korundu. Eşitleme yeniden denenecek.',
+  'sync.errors.parallel_sessions': 'Birden fazla oturum açık. Yerel değişiklikler bekliyor. Devam etmeden önce oturumları kontrol edin.',
   'sync.errors.rotation_conflict': 'Anahtar yenilenirken başka cihazdan veri geldi. Veriler korunuyor; yeniden eşitleyip anahtar yenilemeyi tekrar deneyin.',
   'sync.httpsRequired': 'Güvenli Bağlantı (HTTPS) Gerekli',
   'sync.httpsDesc': 'Tarayıcılar uçtan uca şifreleme (Web Cryptography) standartlarını yalnızca HTTPS üzerinden etkinleştirir. Lütfen bu sayfayı adres çubuğunda https:// ile açın.',
