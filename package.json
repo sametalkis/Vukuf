@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:api": "wrangler dev --ip 127.0.0.1 --port 8787",
     "test": "vitest run tests/*.test.ts",
-    "test:browser": "node tests/sync.browser.mjs",
+    "test:browser": "node tests/sync.browser.mjs && node tests/catchup.browser.mjs",
     "typecheck:worker": "tsc -p tsconfig.worker.json",
     "build": "tsc -b && vite build",
     "lint": "eslint .",

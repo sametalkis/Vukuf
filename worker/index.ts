@@ -258,8 +258,21 @@ export class SyncVault extends DurableObject<Env> {
                 if (Number(new URL(req.url).searchParams.get('keyVersion')) !== cfg.epoch) fail('key_changed', 409);
                 const after = Number(new URL(req.url).searchParams.get('after') ?? 0);
                 if (!Number.isSafeInteger(after) || after < 0) fail('invalid_cursor');
-                const rows = this.sql.exec<{ seq: number; id: string; data: string }>('SELECT * FROM packets WHERE seq > ? ORDER BY seq LIMIT 4', after).toArray();
-                return json({ packets: rows.map(r => ({ seq: r.seq, id: r.id, box: JSON.parse(r.data) })), more: rows.length === 4 });
+                // Opt-in for web clients. Read one extra row to avoid a final empty
+                // request, and limit bytes as well as packet count for large imports.
+                const limit = new URL(req.url).searchParams.get('batch') === '1' ? 64 : 4;
+                const rows = this.sql.exec<{ seq: number; id: string; data: string }>(
+                    'SELECT * FROM packets WHERE seq > ? ORDER BY seq LIMIT ?', after, limit + 1);
+                const packets = [];
+                let bytes = 0;
+                for (const row of rows) {
+                    if (packets.length === limit || bytes + row.data.length > 2 * 1024 * 1024) {
+                        return json({ packets, more: true });
+                    }
+                    packets.push({ seq: row.seq, id: row.id, box: JSON.parse(row.data) });
+                    bytes += row.data.length;
+                }
+                return json({ packets, more: false });
             }
             if (device.role === 'read') fail('read_only', 403);
             if (path === '/invites' && req.method === 'POST') {

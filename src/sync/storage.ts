@@ -142,7 +142,7 @@ export async function refreshLocal(): Promise<Saved | null> {
 }
 export function withoutPersistence(fn: () => void): void { suppress = true; try { fn(); } finally { suppress = false; } }
 function notify() { channel?.postMessage('changed'); storageEvents.dispatchEvent(new Event('changed')); }
-channel?.addEventListener('message', () => storageEvents.dispatchEvent(new Event('changed')));
+channel?.addEventListener('message', event => storageEvents.dispatchEvent(new Event(event.data === 'remote' ? 'remote' : 'changed')));
 
 async function commit(ops: Operation[], local: boolean, saved?: Saved, cursor?: number, expected?: { key: string; heads: string[]; reviewing?: SessionValue }): Promise<void> {
     ops.forEach(validateOperation);
@@ -184,7 +184,13 @@ async function commit(ops: Operation[], local: boolean, saved?: Saved, cursor?: 
     if (cursor !== undefined) tx.objectStore('meta').put(cursor, 'cursor');
     await done;
 }
-export async function ingest(ops: Operation[], cursor?: number): Promise<void> { await queue; await commit(ops, false, undefined, cursor); notify(); }
+export async function ingest(ops: Operation[], cursor?: number): Promise<void> {
+    await queue;
+    await commit(ops, false, undefined, cursor);
+    // The pulling tab refreshes directly. Other tabs only need to re-read,
+    // not schedule another network sync for data already on the server.
+    channel?.postMessage('remote');
+}
 export async function resolveConflict(key: string, value: EntityValue | null, expectedHeads: string[]): Promise<void> {
     await queue;
     const heads = headsFor((await allOperations()).filter(o => entityKey(o) === key));

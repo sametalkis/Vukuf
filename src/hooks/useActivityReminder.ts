@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getSyncState } from '../sync/engine';
 import { useStore } from '../store/useStore';
 import { sendActivityNotification } from '../utils/notifications';
 
@@ -22,22 +23,22 @@ export function useActivityReminder() {
             return;
         }
 
-        // Reset if running record changed
-        if (lastSessionIdRef.current !== runningRecord.id) {
-            lastSessionIdRef.current = runningRecord.id;
-            lastNotifiedThresholdRef.current = 0;
+        const startMs = Date.parse(runningRecord.startTime);
+        const threshold = Math.max(1, notificationMinutes);
+        const sessionKey = JSON.stringify([runningRecord.id, startMs, threshold]);
+        const elapsed = () => Math.max(0, Math.floor((Date.now() - startMs) / 60000));
+
+        // A restored session may already be hours old. Only notify about
+        // thresholds crossed while tracking it, never replay earlier ones.
+        if (lastSessionIdRef.current !== sessionKey) {
+            lastSessionIdRef.current = sessionKey;
+            lastNotifiedThresholdRef.current = Math.floor(elapsed() / threshold);
         }
 
         const checkReminder = () => {
-            if (!runningRecord || runningRecord.recordTypeId === 'untracked') return;
-
-            const startMs = new Date(runningRecord.startTime).getTime();
-            const nowMs = Date.now();
-            const elapsedMinutes = Math.floor((nowMs - startMs) / (60 * 1000));
-            const threshold = Math.max(1, notificationMinutes);
-
-            if (elapsedMinutes < threshold) return;
-
+            const sync = getSyncState();
+            if (!sync.ready || sync.busy || useStore.getState().runningRecord?.id !== runningRecord.id) return;
+            const elapsedMinutes = elapsed();
             const currentMultiple = Math.floor(elapsedMinutes / threshold);
 
             if (currentMultiple > lastNotifiedThresholdRef.current) {

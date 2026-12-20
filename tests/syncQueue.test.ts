@@ -95,3 +95,42 @@ it('stops after one retry under continuous contention without losing the outbox'
     expect(await storage.pendingOperations()).toHaveLength(1);
     expect(await storage.getMeta('uploadJob')).toBeUndefined();
 });
+
+it('publishes only the last session and keeps the old cursor when a later page fails', async () => {
+    const [local] = await storage.pendingOperations();
+    await storage.acknowledge([local.id]);
+    const { seal, encode } = await import('../src/sync/crypto');
+    const auth = await storage.getMeta<{ key: CryptoKey }>('credentials');
+    const { useStore } = await import('../src/store/useStore');
+    let previous = local;
+    const packets = [];
+    for (const seq of [1, 2, 3]) {
+        const startTime = '2026-12-19T1' + (2 + seq) + ':00:00Z';
+        const stop = { ...previous, id: 'stop-' + seq, parents: [previous.id],
+            value: { ...previous.value!, endTime: startTime, duration: 3600 } };
+        const id = 'new-' + seq;
+        const start = { ...local, id, entityId: id, value: { id, recordTypeId: 'activity', startTime } };
+        const box = await seal(auth!.key, await encode([stop, start]), 'data:test:1:' + id);
+        packets.push({ seq, id, box });
+        previous = start;
+    }
+    let fail = true;
+    const cursors: number[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.endsWith('/meta')) return Response.json({ initialized: true, keyVersion: 1, serverTime: Date.now() });
+        const after = Number(new URL(url, 'http://localhost').searchParams.get('after'));
+        cursors.push(after);
+        if (fail && after === 1) throw new Error('network interruption');
+        return Response.json({ packets: packets.slice(after, after + 1), more: after + 1 < packets.length });
+    });
+    await engine.syncNow();
+    expect(engine.getSyncState().error).toBe('network interruption');
+    expect(await storage.getMeta('cursor')).toBeUndefined();
+    expect(await storage.allOperations()).toEqual([local]);
+    fail = false;
+    await engine.syncNow();
+    expect(cursors).toEqual([0, 1, 0, 1, 2]);
+    expect(await storage.getMeta('cursor')).toBe(3);
+    expect(await storage.allOperations()).toHaveLength(7);
+    expect(vi.mocked(useStore.setState).mock.calls.map(([s]) => s.runningRecord.id)).toEqual(['local', 'new-3']);
+});

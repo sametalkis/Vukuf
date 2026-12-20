@@ -90,3 +90,23 @@ it('rejects a stale client batch after an MCP write and refuses writes from a pa
     expect((await createActivity(randomSecret())).isError).toBe(true);
     expect(await head()).toBe(seq + 1);
 });
+
+it('serves more than four small packets at once for web, keeping legacy pagination intact', async () => {
+    const after = (await request(0, root + '/meta')).data.headSeq;
+    const id = crypto.randomUUID();
+    const path = root + '/uploads/' + id;
+    const key = (await storeKey(secret)).key;
+    expect((await request(0, path, 'POST', { count: 6, keyVersion: 1, expectedSeq: after })).status).toBe(200);
+    for (let part = 0; part < 6; part++) {
+        const box = await seal(key, await encode([]), 'data:' + vault + ':1:' + id + ':' + part);
+        expect((await request(0, path + '/' + part, 'PUT', box)).status).toBe(200);
+    }
+    expect((await request(0, path + '/commit', 'POST', {})).status).toBe(200);
+    const query = root + '/packets?keyVersion=1&after=' + after;
+    const legacy = (await request(0, query)).data;
+    expect(legacy.packets).toHaveLength(4);
+    expect(legacy.more).toBe(true);
+    const batch = (await request(0, query + '&batch=1')).data;
+    expect(batch.packets).toHaveLength(6);
+    expect(batch.more).toBe(false);
+});

@@ -77,6 +77,9 @@ export function startSync() {
     if (started) return; started = true;
     storageEvents.addEventListener('error', event => update({ error: (event as CustomEvent<string>).detail }));
     if (hydrationError) update({ error: hydrationError });
+    storageEvents.addEventListener('remote', () => {
+        void reloadProjection().catch(error => update({ error: String(error) }));
+    });
     storageEvents.addEventListener('changed', () => {
         void reloadProjection().catch(error => update({ error: String(error) }));
         clearTimeout(debounce);
@@ -182,21 +185,31 @@ async function sendJob(job: UploadJob) {
     await setMeta('uploadJob', undefined);
 }
 async function pull() {
-    let more = true;
-    while (more) {
-        const cursor = (await getMeta<number>('cursor')) ?? 0;
-        const response = await api<{ packets: { seq: number; id: string; box: CipherBox }[]; more: boolean }>(vaultPath(`/packets?after=${cursor}&keyVersion=${credential!.keyVersion}`));
-        const ops: Operation[] = [];
-        let nextCursor = cursor;
+    const auth = credential!;
+    const initialCursor = (await getMeta<number>('cursor')) ?? 0;
+    let cursor = initialCursor;
+    const ops: Operation[] = [];
+    // A page boundary can fall between a start and its stop. Never publish
+    // intermediate timers or advance the cursor until the entire pull succeeds.
+    while (true) {
+        const response = await api<{ packets: { seq: number; id: string; box: CipherBox }[]; more: boolean }>(
+            vaultPath(`/packets?after=${cursor}&keyVersion=${auth.keyVersion}&batch=1`, auth)
+        );
+        if (response.more && !response.packets.length) throw new Error('Sunucu sıra numarası geçersiz.');
         for (const packet of response.packets) {
-            if (packet.seq <= nextCursor) throw new Error('Sunucu sıra numarası geçersiz.');
-            const decoded = await decode(await open(credential!.key, packet.box, `data:${credential!.vaultId}:${credential!.keyVersion}:${packet.id}`, credential!.keyVersion), 256 * 1024);
+            if (!Number.isSafeInteger(packet.seq) || packet.seq <= cursor) throw new Error('Sunucu sıra numarası geçersiz.');
+            const decoded = await decode(await open(auth.key, packet.box, `data:${auth.vaultId}:${auth.keyVersion}:${packet.id}`, auth.keyVersion), 256 * 1024);
             if (!Array.isArray(decoded)) throw new Error('Geçersiz eşitleme içeriği.');
-            decoded.forEach(validateOperation); ops.push(...decoded); nextCursor = packet.seq;
+            decoded.forEach(validateOperation);
+            ops.push(...decoded);
+            cursor = packet.seq;
         }
-        if (nextCursor !== cursor) await ingest(ops, nextCursor);
-        more = response.more;
+        if (!response.more) break;
     }
+    if (cursor === initialCursor) return false;
+    await ingest(ops, cursor);
+    await reloadProjection();
+    return true;
 }
 async function cycle() {
     for (let attempt = 0; ; attempt++) {
@@ -220,16 +233,16 @@ async function syncOnce() {
     if (meta.initialized) await pull();
     const { pending, expectedSeq, needsReview } = await uploadSnapshot();
     if (needsReview) {
-        await reloadProjection();
         throw Object.assign(new Error(errors.parallel_sessions), { code: 'parallel_sessions' });
     }
     if (pending.length || !meta.initialized) {
         const next = await prepareJob(pending, credential);
         next.expectedSeq = expectedSeq;
         await setMeta('uploadJob', next); await sendJob(next);
+        if (!await pull()) await reloadProjection();
+    } else if (job) {
+        await reloadProjection();
     }
-    await pull();
-    await reloadProjection();
     const now = Date.now(); await setMeta('lastSync', now);
     update({ lastSync: now, message: 'Eşitlendi', messageKey: 'sync.statusSynced', error: null, errorCode: null });
 }
