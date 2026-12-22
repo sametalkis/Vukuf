@@ -6,7 +6,7 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
     return (
-        <div className="pb-nav min-h-screen bg-gray-100 dark:bg-gray-950 transition-colors duration-300">
+        <div id="vukuf-content" className="pb-nav min-h-screen bg-gray-100 dark:bg-gray-950 transition-colors duration-300">
             {children}
         </div>
     );
