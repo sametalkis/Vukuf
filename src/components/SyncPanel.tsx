@@ -253,9 +253,11 @@ export default function SyncPanel() {
                 </details>
                 {status.role === 'admin' && <details><summary className="text-sm font-semibold cursor-pointer">{t('sync.recoverySecurity')}</summary><div className="space-y-3 pt-3">
                     <p className="text-sm text-gray-600 dark:text-gray-400">{t('sync.recoveryNotice')}</p>
-                    <button className={button} disabled={status.busy} onClick={() => { void run(async () => setRecovery(await recoveryPackage())); }}>{t('sync.createRecovery')}</button>
-                    {recovery && <div className="space-y-2"><label className="block text-sm">{t('sync.recoveryCode')}<input className={input} readOnly value={recovery.code} /></label><button className={button} onClick={() => downloadText(recovery.file, 'vukuf-recovery-v1.json')}><Download size={16} /> {t('sync.downloadRecovery')}</button><button className={button} onClick={() => setRecovery(null)}><Check size={16} /> {t('sync.recoverySaved')}</button></div>}
-                    <button className={button} disabled={status.busy} onClick={() => { if (confirm(t('sync.rotateKeyConfirm'))) void run(async () => { await rotateKey(); setRecovery(null); setInvite(null); }); }}>{t('sync.rotateKey')}</button>
+                    <div className="flex flex-wrap gap-2">
+                        <button className={button} disabled={status.busy} onClick={() => { void run(async () => setRecovery(await recoveryPackage())); }}>{t('sync.createRecovery')}</button>
+                        <button className={button} disabled={status.busy} onClick={() => { if (confirm(t('sync.rotateKeyConfirm'))) void run(async () => { await rotateKey(); setRecovery(null); setInvite(null); }); }}>{t('sync.rotateKey')}</button>
+                    </div>
+                    {recovery && <div className="space-y-2"><label className="block text-sm">{t('sync.recoveryCode')}<input className={input} readOnly value={recovery.code} /></label><button className={button} onClick={() => downloadText(recovery.file, 'vukuf-recovery-v1.json')}><Download size={16} /> {t('sync.downloadRecovery')}</button><button className={`${button} ml-2`} onClick={() => setRecovery(null)}><Check size={16} /> {t('sync.recoverySaved')}</button></div>}
                     <button className={`${button} text-red-700 dark:text-red-300`} disabled={status.busy} onClick={() => { if (confirm(t('sync.deleteVaultConfirm'))) void run(deleteVault); }}>{t('sync.deleteVault')}</button>
                 </div></details>}
                 <button className={button} disabled={status.busy} onClick={() => { if (confirm(t('sync.disconnectConfirmDetail'))) void run(async () => { await disconnect(); setInvite(null); setRecovery(null); }); }}><Unplug size={16} /> {t('sync.removeDevice')}</button>
