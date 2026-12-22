@@ -298,7 +298,7 @@ export async function createVault(code = '') {
         }
         await api('/create', 'POST', { code, vaultId: pending.vaultId, deviceId: pending.deviceId, tokenHash: await digest(pending.token), recoveryHash: await digest(pending.recoveryToken!) });
         credential = pending; await setMeta('credentials', pending); await setMeta('pendingCreate', undefined); await setMeta('cursor', 0);
-        const job = await prepareJob(await allOperations(), pending); await setMeta('uploadJob', job); await sendJob(job);
+        const job = await prepareJob(await allOperations(), pending); job.expectedSeq = 0; await setMeta('uploadJob', job); await sendJob(job);
         await cycle();
     });
 }
