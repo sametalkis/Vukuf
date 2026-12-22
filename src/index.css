@@ -284,3 +284,61 @@
   opacity: 0;
   cursor: pointer;
 }
+
+/* In-content glass segmented settings control; no screen rasterisation. */
+.settings-glass-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  padding: 4px;
+  isolation: isolate;
+  border-radius: 9999px;
+  border: 1px solid rgba(255,255,255,0.65);
+  background: rgba(245,245,248,0.68);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.8), 0 4px 14px rgba(0,0,0,0.065);
+  touch-action: pan-y;
+  user-select: none;
+}
+.dark .settings-glass-tabs {
+  background: rgba(24,24,24,0.68);
+  border-color: rgba(255,255,255,0.14);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.12), 0 4px 14px rgba(0,0,0,0.28);
+}
+.settings-glass-tabs__pill {
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  z-index: 0;
+  border-radius: 9999px;
+  background: linear-gradient(170deg,rgba(255,255,255,0.66),rgba(0,0,0,0.075) 56%,rgba(255,255,255,0.34));
+  border: 1px solid rgba(255,255,255,0.48);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.56),0 2px 8px rgba(0,0,0,0.08);
+  pointer-events: none;
+  will-change: transform;
+}
+.dark .settings-glass-tabs__pill {
+  background: linear-gradient(170deg,rgba(255,255,255,0.18),rgba(255,255,255,0.11) 57%,rgba(255,255,255,0.15));
+  border-color: rgba(255,255,255,0.11);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.17),0 2px 8px rgba(0,0,0,0.18);
+}
+.settings-glass-tabs__tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 3px;
+  border-radius: 9999px;
+  color: #67676d;
+  font-size: 11px;
+  font-weight: 600;
+}
+.dark .settings-glass-tabs__tab { color: #b7b7bb; }
+.settings-glass-tabs__tab--active { color: #171717; }
+.dark .settings-glass-tabs__tab--active { color: #fff; }
+.settings-glass-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.settings-glass-tabs__label { display:flex; flex-direction:column; gap:3px; align-items:center; justify-content:center; min-width:0; max-width:100%; will-change:transform; }
+@media(min-width:640px) { .settings-glass-tabs__label {flex-direction:row;gap:5px} .settings-glass-tabs__tab{font-size:12px} }

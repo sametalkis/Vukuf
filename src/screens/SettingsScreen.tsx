@@ -11,6 +11,7 @@ import { useStore } from "../store/useStore";
 import { ACCENT_PRESETS } from "../utils/accentColor";
 import { checkNotificationPermission, requestNotificationPermission, sendActivityNotification } from "../utils/notifications";
 import SyncPanel from "../components/SyncPanel";
+import SettingsGlassTabs from "../components/SettingsGlassTabs";
 import LanguageSelectorModal from "../components/LanguageSelectorModal";
 import { getLanguageByCode } from "../locales/languages";
 
@@ -228,40 +229,7 @@ export default function SettingsScreen() {
                     <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{t("settings.subtitle")}</p>
                 </div>
 
-                {/* Segmented Horizontal Pill Tabs */}
-                <div className="grid grid-cols-4 p-1 rounded-2xl bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                    {TABS.map((tab) => {
-                        const Icon = tab.icon;
-                        const isActive = activeTab === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`relative flex sm:flex-row flex-col items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors duration-200 ${
-                                    isActive
-                                        ? "text-gray-900 dark:text-gray-100 shadow-sm"
-                                        : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                                }`}
-                            >
-                                {isActive && (
-                                    <motion.div
-                                        layoutId="activeTabBadge"
-                                        className="absolute inset-0 bg-white dark:bg-gray-800 rounded-xl"
-                                        transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                                    />
-                                )}
-                                <span className="relative z-10 flex items-center justify-center">
-                                    <Icon
-                                        size={15}
-                                        style={isActive ? { color: "var(--primary, #ff9100)" } : undefined}
-                                    />
-                                </span>
-                                <span className="relative z-10 truncate">{tab.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
+                <SettingsGlassTabs tabs={TABS} active={activeTab} onChange={setActiveTab} label={t("settings.title")} />
 
                 {/* Tab Contents with AnimatePresence */}
                 <AnimatePresence mode="wait">

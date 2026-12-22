@@ -21,7 +21,7 @@ async function page(seed = false, name = 'PAGE') {
     p.on('console', msg => { if (msg.text().includes('RELOAD_PROJECTION') || msg.text().includes('AFTER setState')) console.log(`${name} LOG:`, msg.text()); });
     p.on('response', async response => { if (response.url().includes('/api/sync/') && !response.ok()) console.log('API ERROR', response.status(), (await response.json()).error); });
     await p.goto(`${origin}/settings`);
-    await p.getByRole('button', { name: 'Bulut & AI' }).click();
+    await p.getByRole('tab', { name: 'Bulut & AI' }).click();
     await p.getByRole('heading', { name: 'Cihazlar ve Eşitleme' }).waitFor();
     await p.evaluate(async () => { await import('/src/sync/storage'); });
     return p;
